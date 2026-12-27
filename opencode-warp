@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+D="$HOME/.local/share/opencode-warp"
+up() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+up 40080 || setsid nohup "$D/wireproxy" -c "$D/wireproxy.conf" >"$D/wireproxy.log" 2>&1 &
+up 40081 || setsid nohup python3 "$D/switch.py" >"$D/switch.log" 2>&1 &
+for _ in {1..30}; do up 40081 && break; sleep 0.1; done
+up 40081 || { echo "Proxy failed to start, check $D/switch.log"; exit 1; }
+export OPENCODE_WARP=1
+export HTTP_PROXY=http://127.0.0.1:40081 HTTPS_PROXY=http://127.0.0.1:40081
+export http_proxy="$HTTP_PROXY" https_proxy="$HTTPS_PROXY"
+export NO_PROXY=localhost,127.0.0.1,::1 no_proxy=localhost,127.0.0.1,::1
+# in 2.x the server needs the proxy too, so skip the shared background service
+case "$(opencode --version)" in *v2.*|2.*) set -- --standalone "$@";; esac
+exec opencode "$@"
